@@ -1,0 +1,57 @@
+name: Build CYD Internet Radio
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          pip install platformio
+
+      - name: Build firmware
+        run: pio run -e cyd
+
+      - name: Prepare artifacts
+        run: |
+          mkdir -p release
+          cp .pio/build/cyd/firmware.bin release/cyd-internet-radio.bin
+          cp .pio/build/cyd/firmware.elf release/cyd-internet-radio.elf || true
+          ls -lh release/
+
+      - name: Upload .bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyd-internet-radio-bin
+          path: release/
+          retention-days: 30
+
+      - name: Create Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/cyd-internet-radio.bin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
